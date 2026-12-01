@@ -13,6 +13,7 @@ import { BackupService } from './BackupService';
 import { seedBuiltinExercises } from './ExerciseSeed';
 import {
   CURRENT_VERSION,
+  SQL_CREATE_V2_SCHEMA,
   SQL_CREATE_BODY_METRICS,
   SQL_CREATE_DAY_EXERCISES,
   SQL_CREATE_EXERCISES,
@@ -73,6 +74,7 @@ export class WorkoutDatabase {
       await WorkoutDatabase.createTrendSchema(store);
       await WorkoutDatabase.ensureRirLegacy(store);
       await WorkoutDatabase.ensureCardioSchema(store);
+      await WorkoutDatabase.createV2Schema(store);
       await seedBuiltinExercises(store);
       return;
     }
@@ -99,6 +101,7 @@ export class WorkoutDatabase {
       await WorkoutDatabase.ensureCardioSchema(store);
       await seedBuiltinExercises(store);
       await WorkoutDatabase.ensureRirLegacy(store);
+      await WorkoutDatabase.createV2Schema(store);
       store.version = CURRENT_VERSION;
       return;
     }
@@ -108,6 +111,7 @@ export class WorkoutDatabase {
       await WorkoutDatabase.createTrendSchema(store);
       await WorkoutDatabase.ensureRirLegacy(store);
       await WorkoutDatabase.ensureCardioSchema(store);
+      await WorkoutDatabase.createV2Schema(store);
       store.version = CURRENT_VERSION;
       return;
     }
@@ -117,6 +121,7 @@ export class WorkoutDatabase {
     await WorkoutDatabase.ensureCardioSchema(store);
     await seedBuiltinExercises(store);
     await WorkoutDatabase.ensureRirLegacy(store);
+    await WorkoutDatabase.createV2Schema(store);
     store.version = CURRENT_VERSION;
   }
 
@@ -159,6 +164,12 @@ export class WorkoutDatabase {
     await store.executeSql(SQL_CREATE_WATCHED_EXERCISES);
     await store.executeSql(SQL_CREATE_TREND_SETTINGS);
     await store.executeSql(SQL_CREATE_TREND_PART_GOALS);
+  }
+
+  private static async createV2Schema(store: relationalStore.RdbStore): Promise<void> {
+    for (let i = 0; i < SQL_CREATE_V2_SCHEMA.length; i++) {
+      await store.executeSql(SQL_CREATE_V2_SCHEMA[i]);
+    }
   }
 
   private static async migrateLegacy(store: relationalStore.RdbStore): Promise<void> {

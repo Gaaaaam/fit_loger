@@ -1,4 +1,4 @@
-export const CURRENT_VERSION: number = 4;
+export const CURRENT_VERSION: number = 5;
 
 export const SQL_CREATE_EXERCISES: string =
   'CREATE TABLE IF NOT EXISTS exercises (' +
@@ -106,3 +106,24 @@ export const SQL_CREATE_TREND_PART_GOALS: string =
     'work_sets_target INTEGER,' +
     'updated_at INTEGER' +
   ')';
+
+// v2 第一阶段：画像、反馈、Context Pack、provider 和周度复盘的持久化契约。
+export const SQL_CREATE_V2_SCHEMA: string[] = [
+  'CREATE TABLE IF NOT EXISTS ai_profile (id INTEGER PRIMARY KEY CHECK (id = 1), current_revision_id INTEGER, updated_at INTEGER)',
+  'CREATE TABLE IF NOT EXISTS ai_profile_revision (id INTEGER PRIMARY KEY AUTOINCREMENT, goal_code TEXT NOT NULL, goal_text TEXT, training_days_code TEXT NOT NULL, session_duration_code TEXT NOT NULL, equipment_json TEXT NOT NULL, equipment_text TEXT, created_at INTEGER NOT NULL, effective_at INTEGER NOT NULL, expired_at INTEGER)',
+  'CREATE TABLE IF NOT EXISTS ai_memory_revision (id INTEGER PRIMARY KEY AUTOINCREMENT, memory_type TEXT NOT NULL, value_json TEXT NOT NULL, source TEXT NOT NULL, confirmed_at INTEGER NOT NULL, effective_at INTEGER NOT NULL, expired_at INTEGER, status TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_workout_feedback (workout_date TEXT PRIMARY KEY, difficulty_code TEXT, energy_code TEXT, pain_json TEXT NOT NULL, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_provider_config (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, base_url TEXT NOT NULL, model TEXT NOT NULL, credential_alias TEXT NOT NULL, capability_status TEXT NOT NULL, last_tested_at INTEGER, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_consent (id INTEGER PRIMARY KEY CHECK (id = 1), consent_version TEXT NOT NULL, consented_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_data_permission (permission_key TEXT PRIMARY KEY, enabled INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_context_pack (id INTEGER PRIMARY KEY AUTOINCREMENT, report_start TEXT NOT NULL, report_end TEXT NOT NULL, compare_start TEXT NOT NULL, compare_end TEXT NOT NULL, profile_revision_id INTEGER, status TEXT NOT NULL, context_pack_version TEXT NOT NULL, metrics_version TEXT NOT NULL, snapshot_json TEXT NOT NULL, created_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_evidence (id TEXT PRIMARY KEY, context_pack_id INTEGER NOT NULL, metric_key TEXT NOT NULL, date_start TEXT NOT NULL, date_end TEXT NOT NULL, raw_json TEXT NOT NULL, summary_json TEXT NOT NULL, formula_version TEXT NOT NULL, sequence_no INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_request (id INTEGER PRIMARY KEY AUTOINCREMENT, context_pack_id INTEGER NOT NULL, provider_config_id INTEGER, status TEXT NOT NULL, error_category TEXT, error_message TEXT, model TEXT NOT NULL, prompt_version TEXT NOT NULL, output_schema_version TEXT NOT NULL, metrics_version TEXT NOT NULL, started_at INTEGER, finished_at INTEGER, manual_retry_count INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS ai_review (id INTEGER PRIMARY KEY AUTOINCREMENT, context_pack_id INTEGER NOT NULL, request_id INTEGER NOT NULL, status TEXT NOT NULL, review_json TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, prompt_version TEXT NOT NULL, output_schema_version TEXT NOT NULL, metrics_version TEXT NOT NULL, created_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_recommendation (id TEXT PRIMARY KEY, review_id INTEGER NOT NULL, text TEXT NOT NULL, evidence_ids_json TEXT NOT NULL, scope TEXT NOT NULL, status TEXT NOT NULL, user_note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ai_review_question (id TEXT PRIMARY KEY, review_id INTEGER NOT NULL, question_text TEXT NOT NULL, answer TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS idx_ai_context_pack_status ON ai_context_pack(status, created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_ai_evidence_context ON ai_evidence(context_pack_id, sequence_no)',
+  'CREATE INDEX IF NOT EXISTS idx_ai_request_context ON ai_request(context_pack_id, started_at)',
+  'CREATE INDEX IF NOT EXISTS idx_ai_review_context ON ai_review(context_pack_id, created_at)'
+];

@@ -3,9 +3,9 @@ import { load, sqliteStore } from './cardio_test_utils.mjs';
 
 const schemaNames = ['CURRENT_VERSION', 'SQL_CREATE_EXERCISES', 'SQL_CREATE_WORKOUT_DAYS', 'SQL_CREATE_DAY_EXERCISES',
   'SQL_CREATE_WORKOUT_SETS', 'SQL_CREATE_BODY_METRICS', 'SQL_CREATE_WATCHED_EXERCISES', 'SQL_CREATE_TREND_SETTINGS',
-  'SQL_CREATE_TREND_PART_GOALS', 'SQL_IDX_EXERCISES_PART', 'SQL_IDX_DAY_EXERCISES_DAY', 'SQL_IDX_DAY_EXERCISES_EX', 'SQL_IDX_WORKOUT_SETS_DE'];
+  'SQL_CREATE_TREND_PART_GOALS', 'SQL_CREATE_V2_SCHEMA', 'SQL_IDX_EXERCISES_PART', 'SQL_IDX_DAY_EXERCISES_DAY', 'SQL_IDX_DAY_EXERCISES_EX', 'SQL_IDX_WORKOUT_SETS_DE'];
 const schema = load('db/schemaSql.ets', schemaNames);
-assert.equal(schema.CURRENT_VERSION, 4, 'cardio storage schema is v4');
+assert.equal(schema.CURRENT_VERSION, 5, 'storage schema includes v2 AI entities');
 const cardioModel = load('model/CardioModels.ets', ['CardioMetrics']);
 const cardioStorage = load('db/CardioStorage.ets', ['CARDIO_COLUMNS', 'CARDIO_SELECT', 'cardioValues', 'putCardioValues', 'readCardioMetrics'], cardioModel);
 const cardio = load('common/CardioLogic.ets', ['validateCardioMetrics', 'copyCardioMetrics', 'inheritCardioSettings', 'cardioPlanMetrics', 'formatCardioSummary'], cardioModel);
@@ -19,7 +19,10 @@ const catalog = load('model/exerciseCatalog.ets', ['EXERCISE_CATALOG', 'findExer
 assert.equal(catalog.EXERCISE_CATALOG.filter(x => x.recordType === 'cardio').length, 5);
 const seed = load('db/ExerciseSeed.ets', ['seedBuiltinExercises'], catalog);
 const { db, store, relationalStore } = sqliteStore();
-for (const [name, sql] of Object.entries(schema)) if (name.startsWith('SQL_')) db.exec(sql);
+for (const [name, sql] of Object.entries(schema)) {
+  if (!name.startsWith('SQL_')) continue;
+  for (const statement of (Array.isArray(sql) ? sql : [sql])) db.exec(statement);
+}
 await seed.seedBuiltinExercises(store);
 const database = { getStore: () => store, logError: () => {} };
 const { ExportService } = load('db/ExportService.ets', ['ExportService'], { ...logic, ...cardioModel, ...cardioStorage, ...cardio, ...types, ...seed, ...catalog, WorkoutDatabase: database });
@@ -150,10 +153,12 @@ for (const version of [1, 2]) {
 // Exercise the real migration against a v3 SQLite database, including reinitialization/recovery.
 const legacy = sqliteStore();
 for (const [name, sql] of Object.entries(schema)) if (name.startsWith('SQL_')) {
-  let v3 = sql;
-  if (name === 'SQL_CREATE_EXERCISES') v3 = v3.replace(/record_type TEXT NOT NULL DEFAULT 'reps',?/, '');
-  if (name === 'SQL_CREATE_WORKOUT_SETS') for (const key of ['duration_sec','distance_m','speed_kmh','incline_pct','level','steps','floors','cadence_per_min','avg_power_w','avg_heart_rate_bpm','energy_kcal']) v3 = v3.replace(new RegExp(`${key} (?:REAL|INTEGER),?`), '');
-  legacy.db.exec(v3);
+  const statements = Array.isArray(sql) ? sql : [sql];
+  for (let v3 of statements) {
+    if (name === 'SQL_CREATE_EXERCISES') v3 = v3.replace(/record_type TEXT NOT NULL DEFAULT 'reps',?/, '');
+    if (name === 'SQL_CREATE_WORKOUT_SETS') for (const key of ['duration_sec','distance_m','speed_kmh','incline_pct','level','steps','floors','cadence_per_min','avg_power_w','avg_heart_rate_bpm','energy_kcal']) v3 = v3.replace(new RegExp(`${key} (?:REAL|INTEGER),?`), '');
+    legacy.db.exec(v3);
+  }
 }
 legacy.store.version = 3;
 let backups = 0;
@@ -162,7 +167,7 @@ const { WorkoutDatabase: migration } = load('db/WorkoutDatabase.ets', ['WorkoutD
   BackupService: { backupBeforeMigrate: async () => { backups++; } }, hilog: { error() {} }
 });
 await migration.migrate(legacy.store, {});
-assert.equal(backups, 1); assert.equal(legacy.store.version, 4);
+assert.equal(backups, 1); assert.equal(legacy.store.version, 5);
 await migration.migrate(legacy.store, {});
 assert.equal(backups, 1);
 assert.equal(legacy.db.prepare('SELECT record_type FROM exercises WHERE id = ?').get('cardio_rower').record_type, 'cardio');
@@ -174,15 +179,15 @@ assert(legacy.db.prepare('PRAGMA table_info(workout_sets)').all().some(x => x.na
 assert.equal(legacy.db.prepare('SELECT record_type FROM exercises WHERE id = ?').get('cardio_rower').record_type, 'cardio');
 const fresh = sqliteStore();
 await migration.migrate(fresh.store, {});
-assert.equal(fresh.store.version, 4); assert.equal(backups, 1);
+assert.equal(fresh.store.version, 5); assert.equal(backups, 1);
 // Pre-v1 day-part layout still copies strength history before adding v4 fields.
 const prehistoric = sqliteStore();
 prehistoric.db.exec("CREATE TABLE workout_days (id INTEGER PRIMARY KEY, date TEXT); CREATE TABLE day_parts (id INTEGER PRIMARY KEY, day_id INTEGER, sort_order INTEGER); CREATE TABLE day_exercises (id INTEGER PRIMARY KEY, day_part_id INTEGER, exercise_id TEXT, sort_order INTEGER); CREATE TABLE workout_sets (id INTEGER PRIMARY KEY, exercise_row_id INTEGER, weight REAL, reps INTEGER, tag TEXT, sort_order INTEGER)");
 prehistoric.db.exec("INSERT INTO workout_days VALUES(1,'2020-01-01'); INSERT INTO day_parts VALUES(1,1,0); INSERT INTO day_exercises VALUES(1,1,'chest_bb_bench',0); INSERT INTO workout_sets VALUES(1,1,42.5,8,'warmup',0)");
 await migration.migrate(prehistoric.store, {});
-assert.equal(prehistoric.store.version, 4); assert.equal(backups, 2);
+assert.equal(prehistoric.store.version, 5); assert.equal(backups, 2);
 assert.equal(prehistoric.db.prepare('SELECT weight FROM workout_sets WHERE id=1').get().weight, 42.5);
 assert.equal(prehistoric.db.prepare('SELECT duration_sec FROM workout_sets WHERE id=1').get().duration_sec, null);
 assert.equal(prehistoric.db.prepare("SELECT record_type FROM exercises WHERE id='chest_bb_bench'").get().record_type, 'reps');
 for (const connection of [db, legacy.db, fresh.db, prehistoric.db]) connection.close();
-console.log('Actual ArkTS + SQLite cardio migration, save/load, settings inheritance, undo/copy, CSV and v4 JSON passed.');
+console.log('Actual ArkTS + SQLite migration, save/load, settings inheritance, undo/copy, CSV and v2-compatible JSON passed.');

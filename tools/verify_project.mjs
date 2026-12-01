@@ -146,7 +146,10 @@ for (const table of [
 }
 assert(schema.includes('is_warmup'), 'workout_sets must include is_warmup');
 assert(schema.includes("status TEXT NOT NULL DEFAULT 'done'") || schema.includes('status TEXT NOT NULL DEFAULT \\\'done\\\''), 'status default done');
-assert(schema.includes('CURRENT_VERSION: number = 4'), 'schema must be v4 for cardio metrics');
+assert(schema.includes('CURRENT_VERSION: number = 5'), 'schema must be v5 for v2 AI entities');
+assert(schema.includes('SQL_CREATE_V2_SCHEMA'), 'schema must declare v2 AI entities');
+assert(schema.includes('ai_context_pack'), 'schema must persist Context Pack snapshots');
+assert(schema.includes('ai_review'), 'schema must persist review snapshots');
 assert(schema.includes('rir_legacy'), 'workout_sets must keep legacy RIR separate from exact RIR');
 
 const pages = readFileSync(join(root, 'entry/src/main/resources/base/profile/main_pages.json'), 'utf8');

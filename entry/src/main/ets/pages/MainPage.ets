@@ -1,6 +1,7 @@
 import { CalendarPage } from './CalendarPage';
 import { MinePage } from './MinePage';
 import { TrendsPage } from './TrendsPage';
+import { AIPage } from './AIPage';
 
 @Entry
 @Component
@@ -39,9 +40,14 @@ struct MainPage {
       .tabBar(this.tabItem('趋势', 1))
 
       TabContent() {
+        AIPage()
+      }
+      .tabBar(this.tabItem('AI', 2))
+
+      TabContent() {
         MinePage()
       }
-      .tabBar(this.tabItem('我的', 2))
+      .tabBar(this.tabItem('我的', 3))
     }
     .barWidth('100%')
     .barHeight(56)
