@@ -1019,8 +1019,8 @@ export class WorkoutRepository {
     return metric;
   }
 
-  static async loadTrendSets(fromDate: string, today: string): Promise<TrendSetRow[]> {
-    const store: relationalStore.RdbStore = WorkoutDatabase.getStore();
+  static async loadTrendSets(fromDate: string, today: string,
+    store: relationalStore.RdbStore | relationalStore.Transaction = WorkoutDatabase.getStore()): Promise<TrendSetRow[]> {
     let sql: string =
       'SELECT d.date AS date, e.exercise_id AS exercise_id, x.name AS name, x.part_key AS part_key, ' +
       'x.movement_pattern AS movement_pattern, x.is_bodyweight AS is_bodyweight, x.is_unilateral AS is_unilateral, ' +
@@ -1260,8 +1260,8 @@ export class WorkoutRepository {
     }
   }
 
-  static async loadTrendWeights(today: string): Promise<TrendWeightRow[]> {
-    const store: relationalStore.RdbStore = WorkoutDatabase.getStore();
+  static async loadTrendWeights(today: string,
+    store: relationalStore.RdbStore | relationalStore.Transaction = WorkoutDatabase.getStore()): Promise<TrendWeightRow[]> {
     const rs: relationalStore.ResultSet = await store.querySql(
       'SELECT date, weight_kg FROM body_metrics WHERE weight_kg IS NOT NULL AND date <= ? ORDER BY date',
       [today]

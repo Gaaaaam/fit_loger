@@ -153,6 +153,7 @@ for (const version of [1, 2]) {
 // Exercise the real migration against a v3 SQLite database, including reinitialization/recovery.
 const legacy = sqliteStore();
 for (const [name, sql] of Object.entries(schema)) if (name.startsWith('SQL_')) {
+  if (name === 'SQL_CREATE_V2_SCHEMA') continue;
   const statements = Array.isArray(sql) ? sql : [sql];
   for (let v3 of statements) {
     if (name === 'SQL_CREATE_EXERCISES') v3 = v3.replace(/record_type TEXT NOT NULL DEFAULT 'reps',?/, '');
@@ -168,6 +169,7 @@ const { WorkoutDatabase: migration } = load('db/WorkoutDatabase.ets', ['WorkoutD
 });
 await migration.migrate(legacy.store, {});
 assert.equal(backups, 1); assert.equal(legacy.store.version, 5);
+assert(legacy.db.prepare("SELECT name FROM sqlite_master WHERE name = 'ai_context_pack'").get());
 await migration.migrate(legacy.store, {});
 assert.equal(backups, 1);
 assert.equal(legacy.db.prepare('SELECT record_type FROM exercises WHERE id = ?').get('cardio_rower').record_type, 'cardio');
@@ -189,5 +191,31 @@ assert.equal(prehistoric.store.version, 5); assert.equal(backups, 2);
 assert.equal(prehistoric.db.prepare('SELECT weight FROM workout_sets WHERE id=1').get().weight, 42.5);
 assert.equal(prehistoric.db.prepare('SELECT duration_sec FROM workout_sets WHERE id=1').get().duration_sec, null);
 assert.equal(prehistoric.db.prepare("SELECT record_type FROM exercises WHERE id='chest_bb_bench'").get().record_type, 'reps');
-for (const connection of [db, legacy.db, fresh.db, prehistoric.db]) connection.close();
+const v4 = sqliteStore();
+for (const [name, sql] of Object.entries(schema)) {
+  if (name.startsWith('SQL_') && name !== 'SQL_CREATE_V2_SCHEMA') v4.db.exec(sql);
+}
+v4.store.version = 4;
+v4.db.exec("INSERT INTO workout_days (id, date) VALUES (1, '2026-11-20'); " +
+  "INSERT INTO day_exercises (id, day_id, exercise_id, sort_order) VALUES (1, 1, 'cardio_rower', 0); " +
+  'INSERT INTO workout_sets (day_exercise_id, duration_sec, sort_order) VALUES (1, 123, 0)');
+await migration.migrate(v4.store, {});
+assert.equal(v4.store.version, 5);
+assert.equal(v4.db.prepare('SELECT duration_sec FROM workout_sets').get().duration_sec, 123);
+assert.equal(v4.db.prepare('SELECT count(*) AS count FROM ai_context_pack').get().count, 0);
+
+const seedPack = v4.db.prepare(`INSERT INTO ai_context_pack (id, report_start, report_end, compare_start, compare_end,
+  status, context_pack_version, metrics_version, snapshot_json, created_at) VALUES (?, 's', 'e', 'cs', 'ce', ?, 'c', 'm', ?, 1)`);
+const placeholder = JSON.stringify({ facts: { report_days: 7, compare_days: 28 } });
+seedPack.run(1, 'pending_send', placeholder);
+seedPack.run(2, 'pending_send', '{}');
+seedPack.run(3, 'sent', placeholder);
+v4.db.exec("INSERT INTO ai_consent (id, consent_version, consented_at) VALUES (1, 'ai-consent/v1', 1)");
+await migration.migrate(v4.store, {});
+const packStatuses = () => v4.db.prepare('SELECT status FROM ai_context_pack ORDER BY id').all().map(row => row.status);
+assert.deepEqual(packStatuses(), ['invalidated', 'pending_send', 'sent']);
+v4.db.exec('DELETE FROM ai_consent');
+await migration.migrate(v4.store, {});
+assert.deepEqual(packStatuses(), ['invalidated', 'invalidated', 'sent']);
+for (const connection of [db, legacy.db, fresh.db, prehistoric.db, v4.db]) connection.close();
 console.log('Actual ArkTS + SQLite migration, save/load, settings inheritance, undo/copy, CSV and v2-compatible JSON passed.');

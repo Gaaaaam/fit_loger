@@ -170,6 +170,10 @@ export class WorkoutDatabase {
     for (let i = 0; i < SQL_CREATE_V2_SCHEMA.length; i++) {
       await store.executeSql(SQL_CREATE_V2_SCHEMA[i]);
     }
+    // 早期 v5 保存过只有日期窗口的占位草稿，也可能留下已撤回同意的草稿。
+    await store.executeSql("UPDATE ai_context_pack SET status = 'invalidated' WHERE status IN ('draft', 'pending_send') " +
+      "AND (snapshot_json LIKE ? OR NOT EXISTS (SELECT id FROM ai_consent WHERE id = 1))",
+      ['%"facts":{"report_days":7,"compare_days":28}%']);
   }
 
   private static async migrateLegacy(store: relationalStore.RdbStore): Promise<void> {

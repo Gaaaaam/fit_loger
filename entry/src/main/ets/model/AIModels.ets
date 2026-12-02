@@ -45,6 +45,9 @@ export class AIDataPermissions {
   memories: boolean = true;
 }
 
+export type AIDataPermissionKey = 'profile' | 'trainingMetrics' | 'bodyMetrics' | 'feedback' | 'memories';
+export type AIDataQuality = 'sufficient' | 'limited' | 'insufficient';
+
 export class AIEvidence {
   id: string = '';
   metricKey: string = '';
@@ -64,11 +67,12 @@ export class AIContextPack {
   status: ContextPackStatus = 'draft';
   contextPackVersion: string = CONTEXT_PACK_VERSION;
   metricsVersion: string = METRICS_VERSION;
-  profile: AIProfile = new AIProfile();
+  profile: AIProfile | null = null;
   memories: AIMemory[] = [];
   feedback: WorkoutFeedback[] = [];
   facts: Record<string, string | number | boolean | null> = {};
   evidence: AIEvidence[] = [];
+  dataQuality: AIDataQuality = 'insufficient';
 }
 
 export class AIRecommendation {
